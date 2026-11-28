@@ -236,8 +236,17 @@ def read_flash(b, addr, size, label=None):
     out = bytearray()
     while len(out) < size:
         n = min(READ_CHUNK, size - len(out)); a = addr + len(out)
-        b.send(bytes([0xD1, a & 255, a >> 8 & 255, a >> 16 & 255, n]) + bytes(n))
-        out += b.recv(n + 5)[5:5 + n]
+        hdr = bytes([0xD1, a & 255, a >> 8 & 255, a >> 16 & 255, n])
+        for attempt in range(4):
+            b.send(hdr + bytes(n))
+            reply = b.recv(n + 5)
+            if reply[:5] == hdr:        # every D1 reply echoes the request header; anything else is a stale frame
+                break
+            log('  read reply without the request header (stale frame), re-reading block 0x%04X' % a)
+            time.sleep(0.5 * (attempt + 1))
+        else:
+            raise Fail('flash read at 0x%04X kept returning frames without the request header' % a)
+        out += reply[5:5 + n]
         if label and len(out) % 0x2000 < READ_CHUNK:
             log('%s %d/%d' % (label, len(out), size))
     return bytes(out)

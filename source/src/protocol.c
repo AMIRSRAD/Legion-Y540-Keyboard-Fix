@@ -102,6 +102,15 @@ static int read_flash(y540_hid_transport *t, uint32_t addr, uint8_t *out,
         note(progress, ctx, "Flash read stalled; re-requesting the same block", (size_t)tries, 3u);
       }
       got = send(t, p, n + 5, e) && y540_hid_receive(t, p, n + 5, e);
+      /* fix14: every D1 reply echoes the request header (D1, address, length): 4800+ replies in
+       * real logs, none without. A reply without it is a stale frame from another transaction
+       * (seen once on a Y545: part of the 'ITE Upgrade Mode' string was taken as flash data),
+       * so it is discarded and the block is read again. */
+      if (got && (p[0] != 0xd1 || p[1] != (uint8_t)a || p[2] != (uint8_t)(a >> 8) ||
+                  p[3] != (uint8_t)(a >> 16) || p[4] != (uint8_t)n)) {
+        got = 0;
+        fail(e, "Flash read reply did not echo the request header (stale or foreign frame)");
+      }
     }
     if (!got) {
       char previous[96];
@@ -112,8 +121,6 @@ static int read_flash(y540_hid_transport *t, uint32_t addr, uint8_t *out,
                previous, (unsigned)a, (unsigned)done, (unsigned)size);
       return 0;
     }
-    /* 0x40AA50 copies payload[5..]; header echo semantics are unestablished.
-     * Keep API/bounds checks and validate the complete returned image instead. */
     memcpy(out + done, p + 5, n);
     done += n;
     if (done >= next_note) {
@@ -922,9 +929,13 @@ int y540_dump_flash_device(const y540_config *c, const wchar_t *out_path,
   }
   chunk = malloc(0x400);
   again = malloc(0x400);
-  if (!chunk || !again) {
+  uint8_t *third = malloc(0x400), *all_buf = malloc(end - start);
+  int corrected = 0;
+  if (!chunk || !again || !third || !all_buf) {
     free(chunk);
     free(again);
+    free(third);
+    free(all_buf);
     CloseHandle(out);
     y540_hid_close(&t);
     return fail(e, "Out of memory");
@@ -936,6 +947,7 @@ int y540_dump_flash_device(const y540_config *c, const wchar_t *out_path,
       all = 0;
       break;
     }
+    memcpy(all_buf + (a - start), chunk, 0x400);
     if (!WriteFile(out, chunk, 0x400, &written, NULL) || written != 0x400 ||
         !FlushFileBuffers(out)) {
       fail(e, "Cannot write dump file");
@@ -946,20 +958,44 @@ int y540_dump_flash_device(const y540_config *c, const wchar_t *out_path,
   }
   CloseHandle(out);
   if (all) {
-    /* Stability check: read the first KiB again and compare with the saved copy. */
-    DWORD got = 0;
-    HANDLE in = CreateFileW(out_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-    if (in != INVALID_HANDLE_VALUE) {
-      if (ReadFile(in, chunk, 0x400, &got, NULL) && got == 0x400) {
-        if (!read_flash(&t, start, again, 0x400, NULL, NULL, e)) all = 0;
-        else if (memcmp(chunk, again, 0x400))
-          note(progress, ctx, "WARNING: re-read of the first KiB differs from the first read (unstable reads)", 1, 1);
-        else
-          note(progress, ctx, "Re-read of the first KiB matches (reads are stable)", 1, 1);
+    /* fix14: read the whole range a second time and compare block by block. A block that
+     * differs is read a third time: two of the three reads must agree, else the dump fails
+     * as unstable. The file is corrected in place; nothing is ever written to the keyboard. */
+    note(progress, ctx, "Verify: reading everything a second time", start, end);
+    for (a = start; a < end && all; a += 0x400) {
+      uint8_t *first = all_buf + (a - start);
+      if (!read_flash(&t, a, again, 0x400, NULL, NULL, e)) { all = 0; break; }
+      if (!memcmp(first, again, 0x400)) {
+        if (!((a - start) & 0x1fff)) note(progress, ctx, "Verify progress (flash address)", a, end);
+        continue;
       }
-      CloseHandle(in);
+      note(progress, ctx, "WARNING: a block read differently the second time; reading it a third time", a, end);
+      if (!read_flash(&t, a, third, 0x400, NULL, NULL, e)) { all = 0; break; }
+      if (!memcmp(third, again, 0x400)) {
+        memcpy(first, again, 0x400);
+        corrected = 1;
+        note(progress, ctx, "Block resolved: second and third reads agree; the first read was wrong (file corrected)", a, end);
+      } else if (!memcmp(third, first, 0x400)) {
+        note(progress, ctx, "Block resolved: first and third reads agree; the second read was wrong", a, end);
+      } else {
+        fail(e, "Unstable reads: a block gave three different results; dump not trustworthy");
+        all = 0;
+      }
     }
+    if (all && corrected) {
+      HANDLE fix = CreateFileW(out_path, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+      DWORD written = 0;
+      if (fix == INVALID_HANDLE_VALUE || !WriteFile(fix, all_buf, (DWORD)(end - start), &written, NULL) ||
+          written != end - start || !FlushFileBuffers(fix)) {
+        fail(e, "Cannot rewrite the corrected dump file");
+        all = 0;
+      }
+      if (fix != INVALID_HANDLE_VALUE) CloseHandle(fix);
+    }
+    if (all) note(progress, ctx, "Verified: two complete reads agree (after any block corrections above)", 1, 1);
   }
+  free(third);
+  free(all_buf);
   free(chunk);
   free(again);
   if (all) {

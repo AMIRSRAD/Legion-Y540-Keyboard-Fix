@@ -22,6 +22,7 @@ typedef struct {
     int custom_enabled, fail_boot, fail_handshake_read, mismatch_handshake;
     int no_d1_echo, backup_change, fail_backup_read, fail_chip_write;
     unsigned stall_read_at;  /* fix14: fail exactly one D1 read (code 31 stall) */
+    unsigned stale_read_at;  /* fix14: answer exactly one D1 read with a foreign frame (wrong header) */
     uint16_t chip;
 } emulator;
 
@@ -161,6 +162,10 @@ static int feature(void *context, int write, uint8_t report[64], size_t report_b
             if (e->read_corrupt == 2) e->read_corrupt = 0;
         }
         if (e->no_d1_echo) memset(report + 1, 0, 5);
+        if (e->stale_read_at && e->reads == e->stale_read_at) {
+            e->stale_read_at = 0;
+            memset(report + 1, 0, 60); report[2] = 0x22; report[3] = 0x03; report[4] = 0x49;   /* stale string frame */
+        }
         return 1;
     case 7: report[6] = e->request[2] ? (uint8_t)e->chip : (uint8_t)(e->chip >> 8); return 1;
     default: return emu_fail(e, error, "unexpected feature read");
@@ -634,9 +639,17 @@ int main(int argc, char **argv)
     CHECK(!memcmp(e->flash, firmware, IMAGE_SIZE));
     delete_backup();
 
+    /* fix14: replies that never echo the request header are not trusted: stop before any erase */
     setup(e, &t); e->no_d1_echo = 1;
+    CHECK(!program(&t, firmware, IMAGE_SIZE, cfg, &error));
+    CHECK(strstr(error.message, "echo the request header") != NULL || strstr(error.message, "stopped answering") != NULL);
+    CHECK(!e->erases && !e->commits && !e->resets);
+    delete_backup();
+
+    /* fix14: one stale/foreign frame in the middle of the backup read is discarded and re-read */
+    setup(e, &t); e->stale_read_at = 100;
     CHECK(program(&t, firmware, IMAGE_SIZE, cfg, &error));
-    CHECK(e->resets == 1 && !memcmp(e->flash, firmware, IMAGE_SIZE));
+    CHECK(e->stale_read_at == 0 && e->resets == 1 && !memcmp(e->flash, firmware, IMAGE_SIZE));
     delete_backup();
 
     setup(e, &t); e->backup_change = 1;
