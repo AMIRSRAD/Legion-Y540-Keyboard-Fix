@@ -85,3 +85,11 @@ The updater and the dump tool are **not code-signed** (a certificate costs money
 - **Alternative without touching Windows settings:** use a Linux live USB and the [Linux tool](../tools/linux-rescue/): `sudo python3 y540_linux_rescue.py 44-reset-exp7.bin` (copy `44-reset-exp7.bin` from the download ZIP next to it). It follows the same steps as the updater (chip check, bootloader check, backup, erase, write, verify). It was written for a restart-looping keyboard and has been used on real hardware once; its offline self-test passes (`python3 y540_linux_rescue.py --selftest 44-reset-exp7.bin`). There is no dump-only mode; the backup it saves before writing is a full dump.
 - **Other option:** the [UEFI tool](../tools/uefi-flash/README.md) runs outside Windows entirely and has a backup-only mode (compile it yourself).
 
+## Keyboard reports firmware 43 (`REV_0043`) or the updater says "Firmware not 44"
+
+The updater only writes to chips that hold exactly Lenovo's firmware 44 (or one of this project's patches of it), and refuses anything else before erasing. Firmware 43 has been seen on a Y545 and on a Y540-17IRH. One 17-inch owner ([#10](https://github.com/AMIRSRAD/Legion-Y540-Keyboard-Fix/issues/10)) wrote exp7 over that exact 43 image with a locally modified UEFI build and the keyboard then worked in Windows; it is a single result with Linux, suspend and restore untested, so it is **not** enabled in the tools. Run the [read-only dump](https://github.com/AMIRSRAD/Legion-Y540-Keyboard-Fix/raw/main/download/Y540-Firmware-Dump.zip) and attach it to an issue instead; the tool reads everything twice and shows its SHA-256 so it can be compared with the images listed in [STATUS.md](STATUS.md).
+
+## The keyboard chip is not visible at all (even to the UEFI probe)
+
+If the keyboard is dead in the BIOS as well and neither `048D:C100` nor `048D:89DB` shows up in the [UEFI probe](../tools/uefi-flash/README.md), flashing cannot help: the chip is not answering anyone ([#11](https://github.com/AMIRSRAD/Legion-Y540-Keyboard-Fix/issues/11)). That points to hardware (the L23 choke, the USB line or the chip), see the L23 section above. A failed Lenovo firmware update normally leaves the chip in update mode (`048D:89DB`), which the tools can recover, so please check for that first.
+
