@@ -552,6 +552,145 @@ static void reset_dependency_tests(const char *directory, const char *candidate_
     free(e); free(candidate); free(upper);
 }
 
+/* fw43: firmware-43 family gating. Stock 43 (REV_0043 boards) and exp7-43 are
+ * images 10/11; the protocol must refuse to mix the 43 and 44 families on one
+ * chip while still allowing stock restores and interrupted-write resume. */
+static void fw43_tests(const char *directory, const uint8_t *stock44, y540_config *cfg)
+{
+    emulator *e = malloc(sizeof(*e));
+    uint8_t *stock43 = malloc(IMAGE_SIZE), *candidate = malloc(IMAGE_SIZE);
+    uint8_t *upper43 = malloc(0x2800), *interrupted44 = malloc(IMAGE_SIZE);
+    y540_hid_transport t;
+    y540_hid_error error;
+    char path[2048];
+    FILE *f;
+    CHECK(e && stock43 && candidate && upper43 && interrupted44);
+    if (!e || !stock43 || !candidate || !upper43 || !interrupted44) {
+        free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return;
+    }
+    snprintf(path, sizeof(path), "%s/43.bin", directory);
+    f = fopen(path, "rb"); CHECK(f != NULL);
+    if (!f) { free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return; }
+    CHECK(fread(stock43, 1, IMAGE_SIZE, f) == IMAGE_SIZE); fclose(f);
+    snprintf(path, sizeof(path), "%s/43-reset-exp7.bin", directory);
+    f = fopen(path, "rb"); CHECK(f != NULL);
+    if (!f) { free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return; }
+    CHECK(fread(candidate, 1, IMAGE_SIZE, f) == IMAGE_SIZE); fclose(f);
+    snprintf(path, sizeof(path), "%s/upper-flash-dump-43.bin", directory);
+    f = fopen(path, "rb"); CHECK(f != NULL);
+    if (!f) { free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return; }
+    CHECK(fread(upper43, 1, 0x2800, f) == 0x2800); fclose(f);
+    /* The interrupted-write resume case needs an interrupted 44-family write on
+     * a 43 chip to prove the family gate also covers that path. */
+    snprintf(path, sizeof(path), "%s/44-reset-exp7.bin", directory);
+    f = fopen(path, "rb"); CHECK(f != NULL);
+    if (f) { CHECK(fread(interrupted44, 1, IMAGE_SIZE, f) == IMAGE_SIZE); fclose(f); }
+    /* Same NOCHECKIVT handling as reset_dependency_tests: the interrupted-write
+     * resume case has a blank block 0, which the IVT guard would otherwise reject. */
+    int old_skip_ivt = 1;
+    for (unsigned i = 0; i < cfg->count; ++i)
+        if (!strcmp(cfg->entries[i].key, "NOCHECKIVT")) {
+            old_skip_ivt = atoi(cfg->entries[i].value);
+            strcpy(cfg->entries[i].value, "1");
+        }
+    /* NOTE: the 44 chip cases below reuse the 43 upper-flash dump for the two
+     * dependency reads; the dependency bytes are identical across both families
+     * (that is what the shared F455 reset path requires), and the 44 upper dump
+     * fixture is not available in this checkout. */
+
+    /* Stock-43 chip + exp7-43 target: dependency check, one known backup read,
+     * write, verify. This is the zaallober (issue #8) flash path. */
+    setup(e, &t); memcpy(e->flash, stock43, IMAGE_SIZE);
+    memcpy(e->upper, upper43, 0x2800); e->upper_valid = 1;
+    CHECK(program(&t, candidate, IMAGE_SIZE, cfg, &error));
+    CHECK(e->reads == 2u + 2u * ((IMAGE_SIZE + 55u) / 56u));
+    CHECK(e->resets == 1 && e->erases == 1 && !memcmp(e->flash, candidate, IMAGE_SIZE));
+    CHECK(!memcmp(e->upper, upper43, 0x2800));
+    for (unsigned i = 0; i < e->commits; ++i) CHECK(e->commit_address[i] + 1024 <= IMAGE_SIZE);
+    delete_backup();
+
+    /* Re-flash of exp7-43 onto a chip already holding exp7-43. */
+    setup(e, &t); memcpy(e->flash, candidate, IMAGE_SIZE);
+    memcpy(e->upper, upper43, 0x2800); e->upper_valid = 1;
+    CHECK(program(&t, candidate, IMAGE_SIZE, cfg, &error));
+    CHECK(e->resets == 1 && e->erases == 1 && !memcmp(e->flash, candidate, IMAGE_SIZE));
+    delete_backup();
+
+    /* Stock-43 restore target on a stock-43 chip (no dependency check needed). */
+    setup(e, &t); memcpy(e->flash, stock43, IMAGE_SIZE);
+    memcpy(e->upper, upper43, 0x2800); e->upper_valid = 1;
+    CHECK(program(&t, stock43, IMAGE_SIZE, cfg, &error));
+    CHECK(e->reads == 2u * ((IMAGE_SIZE + 55u) / 56u));
+    CHECK(e->resets == 1 && e->erases == 1 && !memcmp(e->flash, stock43, IMAGE_SIZE));
+    delete_backup();
+
+    /* Interrupted exp7-43 write resumes on a 43 chip (blank block 0). */
+    {
+        uint8_t *partial = malloc(IMAGE_SIZE);
+        CHECK(partial != NULL);
+        if (partial) {
+            memset(partial, 0xff, IMAGE_SIZE);
+            memcpy(partial + 0x400, candidate + 0x400, 0x5800 - 0x400);
+            setup(e, &t); memcpy(e->flash, partial, IMAGE_SIZE);
+            memcpy(e->upper, upper43, 0x2800); e->upper_valid = 1;
+            CHECK(program(&t, candidate, IMAGE_SIZE, cfg, &error));
+            CHECK(e->reads == 2u + 2u * ((IMAGE_SIZE + 55u) / 56u));
+            CHECK(e->resets == 1 && !memcmp(e->flash, candidate, IMAGE_SIZE));
+            delete_backup();
+            /* Corrupted leftover content is not an interrupted write: refuse
+             * before any erase, with the firmware-43 wording. */
+            partial[0x1234] ^= 0x01;
+            setup(e, &t); memcpy(e->flash, partial, IMAGE_SIZE);
+            memcpy(e->upper, upper43, 0x2800); e->upper_valid = 1;
+            CHECK(!program(&t, candidate, IMAGE_SIZE, cfg, &error));
+            CHECK(strstr(error.message, "does not hold firmware 43") != NULL);
+            CHECK(e->erases == 0 && !memcmp(e->flash, partial, IMAGE_SIZE));
+            delete_backup();
+            free(partial);
+        }
+    }
+
+    /* Cross-family refusals: the chip content is known, so the family gate must
+     * stop the write before backup save, erase or reset. */
+    struct { const char *what; const uint8_t *chip; const uint8_t *target; const char *expect; } cases[] = {
+        {"44 chip, 43-family target", stock44, candidate, "built from firmware 43"},
+        {"43 chip, 44-family target", stock43, interrupted44, "built from firmware 44"},
+        {"44 chip, stock43 restore", stock44, stock43, "built from firmware 43"},
+        {"43 chip, stock44 restore", stock43, stock44, "built from firmware 44"},
+    };
+    for (unsigned ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ++ci) {
+        setup(e, &t); memcpy(e->flash, cases[ci].chip, IMAGE_SIZE);
+        memcpy(e->upper, upper43, 0x2800); e->upper_valid = 1;
+        CHECK(!program(&t, cases[ci].target, IMAGE_SIZE, cfg, &error));
+        CHECK(!e->erases && !e->commits && !e->resets);
+        CHECK(!memcmp(e->flash, cases[ci].chip, IMAGE_SIZE));
+        CHECK(strstr(error.message, cases[ci].expect) != NULL);
+        delete_backup();
+    }
+
+    /* An interrupted 44-family write on a 43 chip is not an interrupted write of
+     * the selected 43 image: refuse before any erase. */
+    if (interrupted44) {
+        uint8_t *partial44 = malloc(IMAGE_SIZE);
+        CHECK(partial44 != NULL);
+        if (partial44) {
+            memset(partial44, 0xff, IMAGE_SIZE);
+            memcpy(partial44 + 0x400, interrupted44 + 0x400, 0x5800 - 0x400);
+            setup(e, &t); memcpy(e->flash, partial44, IMAGE_SIZE);
+            memcpy(e->upper, upper43, 0x2800); e->upper_valid = 1;
+            CHECK(!program(&t, candidate, IMAGE_SIZE, cfg, &error));
+            CHECK(strstr(error.message, "does not hold firmware 43") != NULL);
+            CHECK(e->erases == 0 && !memcmp(e->flash, partial44, IMAGE_SIZE));
+            delete_backup();
+            free(partial44);
+        }
+    }
+    for (unsigned i = 0; i < cfg->count; ++i)
+        if (!strcmp(cfg->entries[i].key, "NOCHECKIVT"))
+            strcpy(cfg->entries[i].value, old_skip_ivt ? "1" : "0");
+    free(e); free(stock43); free(candidate); free(upper43); free(interrupted44);
+}
+
 int main(int argc, char **argv)
 {
     const char *directory = argc > 1 ? argv[1] : "samples";
@@ -706,6 +845,7 @@ int main(int argc, char **argv)
     reset_dependency_tests(directory, "44-reset-exp6.bin", firmware, cfg);
     reset_dependency_tests(directory, "44-reset-exp7.bin", firmware, cfg);
     reset_dependency_tests(directory, "44-reset-exp9.bin", firmware, cfg);
+    fw43_tests(directory, firmware, cfg);
     known_image_tests(firmware, cfg);
     boot_discovery_tests();
     readiness_tests();
