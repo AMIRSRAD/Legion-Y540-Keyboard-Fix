@@ -1,0 +1,361 @@
+{
+  "experiment": "exp7-frame-counter-watchdog-on-fw43",
+  "image_sha256": "5beac79cd61e5a0c5258237b2aee89c5d55244ec1cd8416d37edfee4163f8e18",
+  "base_firmware43_sha256": "6c674ecf0c0a617a2889bdad321f1b720ffff8011e9edea57133cd886f5f34f0",
+  "upper_dump_sha256": "6160ed916d5356c631a5e7939a55d3dae0b863199e0f33ba7e6680fe6f684d2a",
+  "checksum": "4711",
+  "bytes": 55296,
+  "tick_code_bytes": 64,
+  "arm_changes": 16,
+  "stall_ticks": 1024,
+  "diffs": [
+    {
+      "offset": "0x330a",
+      "before": 117,
+      "after": 18
+    },
+    {
+      "offset": "0x330b",
+      "before": 208,
+      "after": 138
+    },
+    {
+      "offset": "0x7ffe",
+      "before": 100,
+      "after": 71
+    },
+    {
+      "offset": "0x7fff",
+      "before": 242,
+      "after": 17
+    },
+    {
+      "offset": "0x8a10",
+      "before": 255,
+      "after": 117
+    },
+    {
+      "offset": "0x8a11",
+      "before": 255,
+      "after": 208
+    },
+    {
+      "offset": "0x8a12",
+      "before": 255,
+      "after": 16
+    },
+    {
+      "offset": "0x8a13",
+      "before": 255,
+      "after": 144
+    },
+    {
+      "offset": "0x8a14",
+      "before": 255,
+      "after": 47
+    },
+    {
+      "offset": "0x8a15",
+      "before": 255,
+      "after": 86
+    },
+    {
+      "offset": "0x8a16",
+      "before": 255,
+      "after": 224
+    },
+    {
+      "offset": "0x8a17",
+      "before": 255,
+      "after": 245
+    },
+    {
+      "offset": "0x8a18",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a19",
+      "before": 255,
+      "after": 144
+    },
+    {
+      "offset": "0x8a1a",
+      "before": 255,
+      "after": 15
+    },
+    {
+      "offset": "0x8a1b",
+      "before": 255,
+      "after": 248
+    },
+    {
+      "offset": "0x8a1c",
+      "before": 255,
+      "after": 224
+    },
+    {
+      "offset": "0x8a1d",
+      "before": 255,
+      "after": 181
+    },
+    {
+      "offset": "0x8a1e",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a1f",
+      "before": 255,
+      "after": 30
+    },
+    {
+      "offset": "0x8a20",
+      "before": 255,
+      "after": 163
+    },
+    {
+      "offset": "0x8a21",
+      "before": 255,
+      "after": 224
+    },
+    {
+      "offset": "0x8a22",
+      "before": 255,
+      "after": 180
+    },
+    {
+      "offset": "0x8a23",
+      "before": 255,
+      "after": 16
+    },
+    {
+      "offset": "0x8a24",
+      "before": 255,
+      "after": 42
+    },
+    {
+      "offset": "0x8a25",
+      "before": 255,
+      "after": 144
+    },
+    {
+      "offset": "0x8a26",
+      "before": 255,
+      "after": 15
+    },
+    {
+      "offset": "0x8a27",
+      "before": 255,
+      "after": 251
+    },
+    {
+      "offset": "0x8a28",
+      "before": 255,
+      "after": 224
+    },
+    {
+      "offset": "0x8a29",
+      "before": 255,
+      "after": 36
+    },
+    {
+      "offset": "0x8a2a",
+      "before": 255,
+      "after": 1
+    },
+    {
+      "offset": "0x8a2b",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a2c",
+      "before": 255,
+      "after": 144
+    },
+    {
+      "offset": "0x8a2d",
+      "before": 255,
+      "after": 15
+    },
+    {
+      "offset": "0x8a2e",
+      "before": 255,
+      "after": 250
+    },
+    {
+      "offset": "0x8a2f",
+      "before": 255,
+      "after": 224
+    },
+    {
+      "offset": "0x8a30",
+      "before": 255,
+      "after": 52
+    },
+    {
+      "offset": "0x8a31",
+      "before": 255,
+      "after": 0
+    },
+    {
+      "offset": "0x8a32",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a33",
+      "before": 255,
+      "after": 180
+    },
+    {
+      "offset": "0x8a34",
+      "before": 255,
+      "after": 4
+    },
+    {
+      "offset": "0x8a35",
+      "before": 255,
+      "after": 25
+    },
+    {
+      "offset": "0x8a36",
+      "before": 255,
+      "after": 194
+    },
+    {
+      "offset": "0x8a37",
+      "before": 255,
+      "after": 175
+    },
+    {
+      "offset": "0x8a38",
+      "before": 255,
+      "after": 117
+    },
+    {
+      "offset": "0x8a39",
+      "before": 255,
+      "after": 208
+    },
+    {
+      "offset": "0x8a3a",
+      "before": 255,
+      "after": 0
+    },
+    {
+      "offset": "0x8a3b",
+      "before": 255,
+      "after": 2
+    },
+    {
+      "offset": "0x8a3c",
+      "before": 255,
+      "after": 244
+    },
+    {
+      "offset": "0x8a3d",
+      "before": 255,
+      "after": 85
+    },
+    {
+      "offset": "0x8a3e",
+      "before": 255,
+      "after": 229
+    },
+    {
+      "offset": "0x8a3f",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a40",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a41",
+      "before": 255,
+      "after": 163
+    },
+    {
+      "offset": "0x8a42",
+      "before": 255,
+      "after": 224
+    },
+    {
+      "offset": "0x8a43",
+      "before": 255,
+      "after": 180
+    },
+    {
+      "offset": "0x8a44",
+      "before": 255,
+      "after": 16
+    },
+    {
+      "offset": "0x8a45",
+      "before": 255,
+      "after": 2
+    },
+    {
+      "offset": "0x8a46",
+      "before": 255,
+      "after": 128
+    },
+    {
+      "offset": "0x8a47",
+      "before": 255,
+      "after": 2
+    },
+    {
+      "offset": "0x8a48",
+      "before": 255,
+      "after": 4
+    },
+    {
+      "offset": "0x8a49",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a4a",
+      "before": 255,
+      "after": 163
+    },
+    {
+      "offset": "0x8a4b",
+      "before": 255,
+      "after": 228
+    },
+    {
+      "offset": "0x8a4c",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a4d",
+      "before": 255,
+      "after": 163
+    },
+    {
+      "offset": "0x8a4e",
+      "before": 255,
+      "after": 240
+    },
+    {
+      "offset": "0x8a4f",
+      "before": 255,
+      "after": 34
+    }
+  ],
+  "hardware_validated": false,
+  "limits": [
+    "Watchdog only: the exp4 idle-sleep redirect is NOT included (its offset differs in 43).",
+    "Restarts whenever the host stops sending frames for ~0.4 s after it had been sending them: shutdown, restart, sleep, selective suspend. Keyboard wake from sleep is lost (as with exp4).",
+    "XDATA vars 0xFF8-0xFFB assumed free (zeroed at boot), as with firmware 44; not independently verified for 43.",
+    "Tick period inferred from stock suspend timing, not measured.",
+    "Cannot act if the CPU is halted or interrupts are permanently disabled."
+  ]
+}

@@ -53,12 +53,30 @@ static fake *mk(const u8 *start) {
   memcpy(f->upper + 0xF455 - IMAGE_SIZE, DEP_F455, sizeof(DEP_F455));
   return f;
 }
+/* Load the stock firmware-43 image (source/samples/43.bin) for the local-build scenario.
+ * Path via argv[1] or the default repo-relative location. */
+static u8 fw43[IMAGE_SIZE];
+static int load_fw43(const char *path) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return 0;
+  size_t n = fread(fw43, 1, IMAGE_SIZE, f);
+  fclose(f);
+  return n == IMAGE_SIZE;
+}
 #define CHECK(x) do { if (!(x)) { printf("\nFAIL line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
 static u8 A[IMAGE_SIZE], B[IMAGE_SIZE];
 
-int main(void) {
+int main(int argc, char **argv) {
   ite_link l = {0, f_set, f_get, f_sleep, lg, lh, ld};
-  CHECK(known_index(FW_EXP7) == 7 && known_index(FW_STOCK44) == 0);
+  CHECK(known_index(FW_EXP7) == 11 && known_index(FW_STOCK44) == 0);
+
+  /* Local firmware-43 build: the fix target is exp7-43 (KNOWN index 11).
+   * The stock-43 image is a user-supplied dump (source/samples/ is gitignored);
+   * scenario 9 runs only when the file is present. */
+  const char *fw43_path = (argc > 1) ? argv[1] : "../../source/samples/43.bin";
+  int have_fw43 = load_fw43(fw43_path);
+  if (have_fw43) CHECK(known_index(fw43) == 10); /* stock 43 must be recognized (writable=0) */
+  else printf("(scenario 9 skipped: no firmware-43 image at %s)\n", fw43_path);
 
   puts("== 1. stock 44 -> exp7");
   fake *f = mk(FW_STOCK44); l.ctx = f; saved = 0;
@@ -101,6 +119,14 @@ int main(void) {
   puts("== 8. intermittent stalls (every 7th GET fails) still succeed");
   f = mk(FW_STOCK44); f->fail_every = 7; l.ctx = f;
   CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 0) == R_OK_WRITTEN && !memcmp(f->flash, FW_EXP7, IMAGE_SIZE));
+
+  if (have_fw43) {
+    puts("== 9. stock 43 -> exp7-43 (local build scenario, issue #10/#3)");
+    f = mk(fw43); l.ctx = f; saved = 0;
+    CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 0) == R_OK_WRITTEN);
+    CHECK(!memcmp(f->flash, FW_EXP7, IMAGE_SIZE) && f->reset && f->erases == 1 && !f->bad_c3 && saved == 1);
+    CHECK(f->order[f->norder - 1] == 0 && f->order[0] == BLOCK);
+  }
 
   puts("\nALL HOST TESTS PASSED");
   return 0;
