@@ -202,16 +202,17 @@ static int ite_program(ite_link *l, const u8 *target, u8 *scratch_a, u8 *scratch
       l->log("STOP: the two backup reads differ. Nothing erased.\n"); return R_FAIL_NO_ERASE;
     }
   }
-  /* fw43: firmware-43 and firmware-44 images are not interchangeable. Once the chip
-   * content is a known image, refuse a cross-family write before backup save, erase
-   * or reset (mirrors the family gate in source/src/protocol.c). Unknown content is
-   * handled by the existing refuse-to-erase path below. */
+  /* fw43: cross-family flashing is not enabled. Once the chip content is a known
+   * image, refuse a cross-family write before backup save, erase or reset (mirrors
+   * the family gate in source/src/protocol.c; in #10 a 44-based exp7 did work on a
+   * 43 chip, so this is a safety gate, not a proven hardware limit). Unknown content
+   * is handled by the existing refuse-to-erase path below. */
   if (known && target && image_is_43_family(cidx) != image_is_43_family(tidx)) {
     l->log(image_is_43_family(cidx) ?
       "STOP: this keyboard holds a firmware-44 image, but the selected image is built from "
-      "firmware 43; no erase performed. The two revisions are not interchangeable.\n" :
+      "firmware 43; no erase performed. Cross-family flashing is not enabled in this build.\n" :
       "STOP: this keyboard holds a firmware-43 image, but the selected image is built from "
-      "firmware 44; no erase performed. The two revisions are not interchangeable.\n");
+      "firmware 44; no erase performed. Cross-family flashing is not enabled in this build.\n");
     return R_FAIL_NO_ERASE;
   }
   if (!save_backup(save_ctx, scratch_a, known)) { l->log("STOP: could not save the backup file. Nothing erased.\n"); return R_FAIL_NO_ERASE; }

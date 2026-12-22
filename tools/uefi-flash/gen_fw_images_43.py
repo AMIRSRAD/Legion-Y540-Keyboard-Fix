@@ -7,13 +7,15 @@ images is verified before embedding, so a wrong image is never flashed.
 The exp7-43 image is NOT shipped in the repo (binaries are gitignored): build it
 first with source/firmware/build_exp7_43.py from your own firmware-43 dump:
 
-  python3 source/firmware/build_exp7_43.py STOCK_43.BIN UPPER_DUMP.BIN 43-reset-exp7.bin
+  python3 source/firmware/build_exp7_43.py FLASH_DUMP_FULL.BIN 43-reset-exp7.bin
 
-where STOCK_43.BIN is the 55,296-byte application region read with the read-only
-dump tool (download/Y540-Firmware-Dump.zip) and UPPER_DUMP.BIN is the full
-64-KiB flash dump whose first 55,296 bytes are that stock-43 image. The builder
-asserts the stock-43 SHA-256 (6c674ecf..., the image reported in issues #3 and
-#10) and the bootloader reset-routine bytes, so a mismatching chip fails safe.
+where FLASH_DUMP_FULL.BIN is the single 65,536-byte file (logs/flash-dump-FULL-*.bin)
+that the read-only dump tool (download/Y540-Firmware-Dump.zip) writes; the builder
+splits it itself into the 55,296-byte application region and the 10,240-byte
+bootloader dump. (The older split form is still accepted:
+build_exp7_43.py STOCK_43.BIN UPPER_DUMP.BIN OUTPUT_BIN.) The builder asserts the
+stock-43 SHA-256 (6c674ecf..., the image reported in issues #3 and #10) and the
+bootloader reset-routine bytes, so a mismatching chip fails safe.
 
 The fw44 restore image is read from the tracked download/Y540-Keyboard-Fix.zip,
 same as the stock gen_fw_images.py.

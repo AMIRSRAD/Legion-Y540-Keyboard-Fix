@@ -516,18 +516,21 @@ static int boot_program(y540_hid_transport *t, const uint8_t *fw, size_t size,
     int known = 0, known_idx = -1;
     for (int ki = 0; ki < KNOWN_IMAGES; ++ki)
       if (!memcmp(digest, KNOWN_IMAGE_SHA256[ki], sizeof(digest))) { known = 1; known_idx = ki; }
-    /* fw43: firmware-43 and firmware-44 images are not interchangeable. Once the
-     * chip content is a known image, a 43-family chip may only receive 43-family
-     * images and a 44-family chip keeps the original fix14 rule. Unknown content
-     * falls through to the double-read confirmation below, as before. */
+    /* fw43: cross-family flashing is not enabled. Once the chip content is a
+     * known image, a 43-family chip may only receive 43-family images and a
+     * 44-family chip keeps the original fix14 rule. This is a safety gate, not
+     * a proven hardware limit: in #10 a 44-based exp7 worked on a 43 chip. The
+     * gate exists because the 43 image is only field-validated by its owner so
+     * far. Unknown content falls through to the double-read confirmation below,
+     * as before. */
     int target_is_43 = image_is_43_family(image_index(fw, size));
     if (size == 54u * 1024u && known) {
       if (image_is_43_family(known_idx) != target_is_43) {
         fail(e, target_is_43 ?
             "This keyboard holds a firmware-44 image, but the selected image is built from "
-            "firmware 43; no erase performed. The two revisions are not interchangeable"
+            "firmware 43; no erase performed. Cross-family flashing is not enabled in this build"
             : "This keyboard holds a firmware-43 image, but the selected image is built from "
-            "firmware 44; no erase performed. The two revisions are not interchangeable");
+            "firmware 44; no erase performed. Cross-family flashing is not enabled in this build");
         goto done;
       }
       /* fix6: shorter exposure. The device still holds the exact original

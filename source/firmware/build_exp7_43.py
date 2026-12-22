@@ -76,12 +76,25 @@ def build(stock, upper):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
-        raise SystemExit('Usage: build_exp7_43.py STOCK_43_BIN UPPER_DUMP OUTPUT_BIN')
-    stock = Path(sys.argv[1]).read_bytes()
-    upper = Path(sys.argv[2]).read_bytes()
+    if len(sys.argv) == 3:
+        # Preferred form: the read-only dump tool's single 64-KiB file
+        # (logs/flash-dump-FULL-*.bin). Split it here instead of making the
+        # user split it by hand: first 0xD800 bytes = app (stock-43 image),
+        # rest = bootloader dump.
+        dump = Path(sys.argv[1]).read_bytes()
+        if len(dump) != 0x10000:
+            raise SystemExit(f'Expected the full 64-KiB dump (65536 bytes), got {len(dump)}')
+        stock, upper = dump[:0xD800], dump[0xD800:]
+        out = Path(sys.argv[2])
+    elif len(sys.argv) == 4:
+        # Split form, kept for callers that already split the dump.
+        stock = Path(sys.argv[1]).read_bytes()
+        upper = Path(sys.argv[2]).read_bytes()
+        out = Path(sys.argv[3])
+    else:
+        raise SystemExit('Usage: build_exp7_43.py FLASH_DUMP_FULL.BIN OUTPUT_BIN\n'
+                         '   or: build_exp7_43.py STOCK_43_BIN UPPER_DUMP OUTPUT_BIN')
     image, s = build(stock, upper)
-    out = Path(sys.argv[3])
     with out.open('xb') as f:
         f.write(image)
     manifest = {
