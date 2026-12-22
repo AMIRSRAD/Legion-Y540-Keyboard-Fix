@@ -568,16 +568,32 @@ static void fw43_tests(const char *directory, const uint8_t *stock44, y540_confi
     if (!e || !stock43 || !candidate || !upper43 || !interrupted44) {
         free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return;
     }
+    /* The firmware-43 samples are local-only (source/samples is gitignored): on a
+     * clean checkout skip this suite with a notice, the same way the UEFI host
+     * test skips its fw43 scenarios when no 43 image is present. */
+    {
+        static const char *required_43[] = {"43.bin", "43-reset-exp7.bin", "upper-flash-dump-43.bin"};
+        for (unsigned ri = 0; ri < sizeof(required_43) / sizeof(required_43[0]); ++ri) {
+            snprintf(path, sizeof(path), "%s/%s", directory, required_43[ri]);
+            FILE *probe = fopen(path, "rb");
+            if (probe) fclose(probe);
+            else {
+                printf("fw43_tests: skipped - %s not found\n", path);
+                free(e); free(stock43); free(candidate); free(upper43); free(interrupted44);
+                return;
+            }
+        }
+    }
     snprintf(path, sizeof(path), "%s/43.bin", directory);
-    f = fopen(path, "rb"); CHECK(f != NULL);
+    f = fopen(path, "rb");
     if (!f) { free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return; }
     CHECK(fread(stock43, 1, IMAGE_SIZE, f) == IMAGE_SIZE); fclose(f);
     snprintf(path, sizeof(path), "%s/43-reset-exp7.bin", directory);
-    f = fopen(path, "rb"); CHECK(f != NULL);
+    f = fopen(path, "rb");
     if (!f) { free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return; }
     CHECK(fread(candidate, 1, IMAGE_SIZE, f) == IMAGE_SIZE); fclose(f);
     snprintf(path, sizeof(path), "%s/upper-flash-dump-43.bin", directory);
-    f = fopen(path, "rb"); CHECK(f != NULL);
+    f = fopen(path, "rb");
     if (!f) { free(e); free(stock43); free(candidate); free(upper43); free(interrupted44); return; }
     CHECK(fread(upper43, 1, 0x2800, f) == 0x2800); fclose(f);
     /* The interrupted-write resume case needs an interrupted 44-family write on

@@ -68,21 +68,35 @@ static u8 A[IMAGE_SIZE], B[IMAGE_SIZE];
 
 int main(int argc, char **argv) {
   ite_link l = {0, f_set, f_get, f_sleep, lg, lh, ld};
+  /* Default fw44 build: FW_EXP7 is exp7 for firmware 44 (KNOWN index 7).
+   * Local fw43 build (-DFW43): FW_EXP7 is exp7-43 (KNOWN index 11). */
+#ifdef FW43
   CHECK(known_index(FW_EXP7) == 11 && known_index(FW_STOCK44) == 0);
+#else
+  CHECK(known_index(FW_EXP7) == 7 && known_index(FW_STOCK44) == 0);
+#endif
 
-  /* Local firmware-43 build: the fix target is exp7-43 (KNOWN index 11).
-   * The stock-43 image is a user-supplied dump (source/samples/ is gitignored);
-   * scenario 9 runs only when the file is present. */
+  /* The stock-43 image is a user-supplied dump (source/samples/ is gitignored);
+   * the firmware-43 scenarios below run only when the file is present. */
   const char *fw43_path = (argc > 1) ? argv[1] : "../../source/samples/43.bin";
   int have_fw43 = load_fw43(fw43_path);
   if (have_fw43) CHECK(known_index(fw43) == 10); /* stock 43 must be recognized (writable=0) */
   else printf("(scenario 9 skipped: no firmware-43 image at %s)\n", fw43_path);
 
+  fake *f;
+#ifdef FW43
+  /* fw43 build: FW_EXP7 is exp7-43, so a firmware-44 chip must refuse it (family gate). */
+  puts("== 1. stock 44 chip + exp7-43 target -> cross-family refusal, no erase");
+  f = mk(FW_STOCK44); l.ctx = f; saved = 0;
+  CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 0) == R_FAIL_NO_ERASE);
+  CHECK(!f->erases && !f->reset && saved == 0 && !memcmp(f->flash, FW_STOCK44, IMAGE_SIZE));
+#else
   puts("== 1. stock 44 -> exp7");
-  fake *f = mk(FW_STOCK44); l.ctx = f; saved = 0;
+  f = mk(FW_STOCK44); l.ctx = f; saved = 0;
   CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 0) == R_OK_WRITTEN);
   CHECK(!memcmp(f->flash, FW_EXP7, IMAGE_SIZE) && f->reset && f->erases == 1 && !f->bad_c3 && saved == 1);
   CHECK(f->order[f->norder - 1] == 0 && f->order[0] == BLOCK);
+#endif
 
   puts("== 2. backup only");
   f = mk(FW_STOCK44); l.ctx = f; saved = 0;
@@ -109,23 +123,54 @@ int main(int argc, char **argv) {
   puts("== 6. blank -> resume; complete known image in auto mode -> just reset");
   f = mk(B); memset(f->flash, 0xFF, IMAGE_SIZE); l.ctx = f;
   CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 1) == R_OK_WRITTEN);
+#ifdef FW43
+  /* fw43 build: the auto-mode "already complete" chip must be same-family;
+   * a stock-44 chip + exp7-43 target is a cross-family refusal instead. */
+  f = mk(FW_EXP7); l.ctx = f;
+  CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 1) == R_OK_BACKUP_ONLY && !f->erases);
+  f = mk(FW_STOCK44); l.ctx = f; saved = 0;
+  CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 1) == R_FAIL_NO_ERASE);
+  CHECK(!f->erases && !f->reset && saved == 0);
+#else
   f = mk(FW_STOCK44); l.ctx = f;
   CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 1) == R_OK_BACKUP_ONLY && !f->erases);
+#endif
 
   puts("== 7. backup cannot be saved -> no erase");
-  f = mk(FW_STOCK44); l.ctx = f;
+#ifdef FW43
+  f = mk(FW_EXP7);   /* same-family chip, so the save-failure path is actually reached */
+#else
+  f = mk(FW_STOCK44);
+#endif
+  l.ctx = f;
   CHECK(ite_program(&l, FW_EXP7, A, B, save_fail, 0, 0) == R_FAIL_NO_ERASE && !f->erases);
 
   puts("== 8. intermittent stalls (every 7th GET fails) still succeed");
-  f = mk(FW_STOCK44); f->fail_every = 7; l.ctx = f;
+#ifdef FW43
+  f = mk(FW_EXP7);   /* same-family chip: re-flash of exp7-43 */
+#else
+  f = mk(FW_STOCK44);
+#endif
+  f->fail_every = 7; l.ctx = f;
   CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 0) == R_OK_WRITTEN && !memcmp(f->flash, FW_EXP7, IMAGE_SIZE));
 
   if (have_fw43) {
+#ifdef FW43
     puts("== 9. stock 43 -> exp7-43 (local build scenario, issue #10/#3)");
     f = mk(fw43); l.ctx = f; saved = 0;
     CHECK(ite_program(&l, FW_EXP7, A, B, save_ok, 0, 0) == R_OK_WRITTEN);
     CHECK(!memcmp(f->flash, FW_EXP7, IMAGE_SIZE) && f->reset && f->erases == 1 && !f->bad_c3 && saved == 1);
     CHECK(f->order[f->norder - 1] == 0 && f->order[0] == BLOCK);
+#endif
+    /* Family gate: a firmware-44 image must not go onto a firmware-43 chip, even
+     * when it is a known writable image (stock-44 restore). Refused before backup
+     * save, erase or reset. */
+    puts("== 10. stock 43 chip + fw44 restore target -> cross-family refusal, no erase");
+    f = mk(fw43); l.ctx = f; saved = 0;
+    CHECK(ite_program(&l, FW_STOCK44, A, B, save_ok, 0, 0) == R_FAIL_NO_ERASE);
+    CHECK(!f->erases && !f->reset && saved == 0 && !memcmp(f->flash, fw43, IMAGE_SIZE));
+  } else {
+    printf("(scenarios 9-10 skipped: no firmware-43 image at %s)\n", fw43_path);
   }
 
   puts("\nALL HOST TESTS PASSED");

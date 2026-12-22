@@ -57,6 +57,9 @@ static int known_index(const u8 *img) {
 static int needs_reset_deps(int idx) {   /* exp3/exp4/exp6/exp7/exp9 (and exp7-43) jump into the bootloader reset routine */
   return idx == 3 || idx == 4 || idx == 6 || idx == 7 || idx == 9 || idx == 11;
 }
+/* Mirrors image_is_43_family() in source/src/protocol.c: stock 43 (index 10) and
+ * exp7-43 (index 11) are the firmware-43 family; everything else is firmware 44. */
+static int image_is_43_family(int idx) { return idx == 10 || idx == 11; }
 static const u8 DEP_F12C[] = {0xe4,0xfd,0xfc,0xc3,0xed,0x9f,0xec,0x9e,0x50,0x13,0xe4,0xfb,0xe4,0x90,0x20,0x0b,0xf0,0x0b,0xeb,0xb4,0x42,0xf6,0x0d,0xbd,0x00,0x01,0x0c,0x80,0xe6,0x22};
 static const u8 DEP_F455[] = {0x7f,0x05,0x7e,0x00,0x12,0xf1,0x2c,0x90,0x2f,0x50,0x74,0x08,0xf0,0x7f,0xe8,0x7e,0x03,0x12,0xf1,0x2c,0x90,0x10,0x58,0xe0,0x44,0x40,0xf0,0x53,0x8e,0x3f,0x75,0xd8,0x02,0x80,0xfe};
 
@@ -198,6 +201,18 @@ static int ite_program(ite_link *l, const u8 *target, u8 *scratch_a, u8 *scratch
     if (!read_flash(l, 0, scratch_b, IMAGE_SIZE, "confirm read") || p_memcmp(scratch_a, scratch_b, IMAGE_SIZE)) {
       l->log("STOP: the two backup reads differ. Nothing erased.\n"); return R_FAIL_NO_ERASE;
     }
+  }
+  /* fw43: firmware-43 and firmware-44 images are not interchangeable. Once the chip
+   * content is a known image, refuse a cross-family write before backup save, erase
+   * or reset (mirrors the family gate in source/src/protocol.c). Unknown content is
+   * handled by the existing refuse-to-erase path below. */
+  if (known && target && image_is_43_family(cidx) != image_is_43_family(tidx)) {
+    l->log(image_is_43_family(cidx) ?
+      "STOP: this keyboard holds a firmware-44 image, but the selected image is built from "
+      "firmware 43; no erase performed. The two revisions are not interchangeable.\n" :
+      "STOP: this keyboard holds a firmware-43 image, but the selected image is built from "
+      "firmware 44; no erase performed. The two revisions are not interchangeable.\n");
+    return R_FAIL_NO_ERASE;
   }
   if (!save_backup(save_ctx, scratch_a, known)) { l->log("STOP: could not save the backup file. Nothing erased.\n"); return R_FAIL_NO_ERASE; }
 
