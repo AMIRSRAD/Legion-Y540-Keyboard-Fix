@@ -91,5 +91,10 @@ The updater only writes to chips that hold exactly Lenovo's firmware 44 (or one 
 
 ## The keyboard chip is not visible at all (even to the UEFI probe)
 
-If the keyboard is dead in the BIOS as well and neither `048D:C100` nor `048D:89DB` shows up in the [UEFI probe](../tools/uefi-flash/README.md), flashing cannot help: the chip is not answering anyone ([#11](https://github.com/AMIRSRAD/Legion-Y540-Keyboard-Fix/issues/11)). That points to hardware (the L23 choke, the USB line or the chip), see the L23 section above. A failed Lenovo firmware update normally leaves the chip in update mode (`048D:89DB`), which the tools can recover, so please check for that first.
+If the keyboard is dead in the BIOS as well and neither `048D:C100` nor `048D:89DB` shows up in the [UEFI probe](../tools/uefi-flash/README.md), first try a **deeper power cut**, which brought the chip back for one owner ([#11](https://github.com/AMIRSRAD/Legion-Y540-Keyboard-Fix/issues/11)):
 
+1. Unplug the charger, **disconnect the internal battery**, and hold the power button for 30 seconds.
+2. Boot **on the charger only, with the battery still disconnected**, and run the probe again.
+3. If `048D:C100` now shows, shut down, reconnect the battery, and flash with the [UEFI tool](../tools/uefi-flash/README.md) (back up first).
+
+If it still never appears, flashing cannot help, because the chip is not answering anyone. That points to hardware (the L23 choke, the USB line or the chip); see the L23 section above. A failed Lenovo firmware update normally leaves the chip in update mode (`048D:89DB`), which the tools can recover, so check for that too.
