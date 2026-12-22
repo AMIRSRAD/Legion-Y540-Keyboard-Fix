@@ -1,8 +1,13 @@
-UEFI tools used to recover a Legion Y540 keyboard (ITE IT8176, fw 44) from UEFI.
+UEFI tools used to recover a Legion Y540 keyboard (ITE IT8176) from UEFI.
 
-fw_images.h is not included: generate it from download/Y540-Keyboard-Fix.zip
+fw_images.h is not included: generate it first (see the two build flows below).
+
+== Default build: firmware 44 (fw44) ==
+
+Generate fw_images.h from download/Y540-Keyboard-Fix.zip
 (44-reset-exp7.bin -> FW_EXP7, other-firmware/44-original-lenovo.bin -> FW_STOCK44,
-as unsigned char[55296] arrays).
+as unsigned char[55296] arrays):
+  python3 gen_fw_images.py ../../download/Y540-Keyboard-Fix.zip
 
 Build (clang + lld):
   clang -target x86_64-unknown-windows -ffreestanding -fshort-wchar -mno-red-zone \
@@ -12,5 +17,31 @@ Build (clang + lld):
 
 Host test of the protocol against a FakeBoot-style model:
   gcc -O1 -o host_test host_test.c && ./host_test
+
+== Local build: firmware 43 (fw43), issue #10/#3 ==
+
+For Y540 boards whose keyboard holds firmware 43 (REV_0043). The fix image is
+built from your own firmware-43 dump, not shipped (binaries are gitignored):
+
+  1. Build exp7-43 from the read-only dump tool's 64-KiB file
+     (logs/flash-dump-FULL-*.bin; the builder splits app/bootloader itself):
+       python3 ../../source/firmware/build_exp7_43.py FLASH_DUMP_FULL.BIN 43-reset-exp7.bin
+  2. Generate fw_images.h (exp7-43 -> FW_EXP7, stock 44 -> FW_STOCK44;
+     default search path for the fix image: ../../source/samples/43-reset-exp7.bin):
+       python3 gen_fw_images_43.py [PATH-TO-43-RESET-EXP7.BIN]
+  3. Build with -DFW43 added, so images_ok() and the menu expect exp7-43:
+       clang -target x86_64-unknown-windows -ffreestanding -fshort-wchar -mno-red-zone \
+             -fno-stack-protector -fno-builtin -O2 -DFW43 -c flash.c -o flash.o
+       lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /out:ite_flash.efi flash.o
+       gcc -O1 -DFW43 -o host_test host_test.c && ./host_test
+
+Cross-family flashing is not enabled: ite_program refuses a cross-family write
+once the chip content is a known image (mirrors the family gate in
+source/src/protocol.c; in #10 a 44-based exp7 did work on a 43 chip, so this is
+a safety gate, not a proven hardware limit). The stock-43 SHA-256 gate in
+images_ok() fails safe before any erase if the wrong fw_images.h was generated.
+
+Host-test notes: the firmware-43 scenarios (9-11) run only when
+source/samples/43.bin is present; pass a different path as argv[1].
 
 Launch from Limine: edit an entry (E), set  path: boot():/EFI/ite/ite_flash.efi , F10.

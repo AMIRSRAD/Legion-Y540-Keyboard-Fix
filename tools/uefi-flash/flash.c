@@ -241,7 +241,14 @@ static void finish(int seconds) {
   wait_key(seconds);
 }
 static int images_ok(void) {
+  /* Default fw44 build (gen_fw_images.py): FW_EXP7 is exp7 for firmware 44 (KNOWN index 7).
+   * Local firmware-43 build (gen_fw_images_43.py + -DFW43): FW_EXP7 is exp7-43 (index 11).
+   * FW_STOCK44 is stock 44 (index 0) in both builds. */
+#ifdef FW43
+  return known_index(FW_EXP7) == 11 && known_index(FW_STOCK44) == 0;
+#else
   return known_index(FW_EXP7) == 7 && known_index(FW_STOCK44) == 0;
+#endif
 }
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
@@ -256,7 +263,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
   start_windows(); put("returned from chainload\n"); finish(5); return 0;
 #endif
   if (!images_ok()) { color(C_BAD); put("Embedded firmware images failed their SHA-256 check. Aborting.\n"); finish(60); return 0; }
-  put("Embedded images verified: exp7 and original Lenovo 44 (SHA-256 OK).\n");
+#ifdef FW43
+  put("Embedded images verified: exp7 (fw43 build) and original Lenovo 44 (SHA-256 OK).\n");
+#else
+  put("Embedded images verified: exp7 (fw44 build) and original Lenovo 44 (SHA-256 OK).\n");
+#endif
 
   ite_link L = {0, boot_set, boot_get, sleep_ms, put, lhex, ldec};
   const u8 *last_target = FW_EXP7;
@@ -283,7 +294,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     put("Keep the CHARGER CONNECTED. During the operation the built-in keyboard will not work.\n\n");
     color(C_NORMAL);
     put("  1 = Backup only (read firmware to a file, no erase), then reset\n");
+#ifdef FW43
+    put("  2 = Backup + install exp7 fix, fw43 build (keyboard restarts itself at boot handover)\n");
+#else
     put("  2 = Backup + install exp7 fix (keyboard restarts itself at boot handover)\n");
+#endif
     put("  3 = Backup + restore original Lenovo firmware 44\n");
     put("  any other key = exit without changes\n\nChoice: ");
     ST->ConIn->Reset(ST->ConIn, 0);
@@ -292,7 +307,16 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     if (c == u'1') { put("1\n"); }
     else if (c == u'2' || c == u'3') {
       target = c == u'2' ? FW_EXP7 : FW_STOCK44;
-      put(c == u'2' ? "2 (exp7)\n" : "3 (original 44)\n");
+      if (c == u'2') {
+        put("2 (exp7");
+#ifdef FW43
+        put(", fw43 build)\n");
+#else
+        put(", fw44 build)\n");
+#endif
+      } else {
+        put("3 (original 44)\n");
+      }
       color(C_WARN);
       put("\nThis ERASES and rewrites the keyboard controller firmware.\nPress Y to continue, any other key to cancel: ");
       color(C_NORMAL);
